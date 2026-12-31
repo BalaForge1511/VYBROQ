@@ -7,7 +7,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.vybroq.app.motion.MotionEngine
 import androidx.navigation.compose.*
 import com.vybroq.app.model.gestures
 import com.vybroq.app.ui.screens.*
@@ -25,6 +28,11 @@ class MainActivity : ComponentActivity() {
 private fun App(vm: MainViewModel = viewModel()) {
     val nav = rememberNavController()
     val current = nav.currentBackStackEntryAsState().value?.destination?.route
+    val context = LocalContext.current.applicationContext
+    LifecycleResumeEffect(vm.monitoring) {
+        val engine = if (vm.monitoring) MotionEngine(context) { vm.automations }.also { it.start() } else null
+        onPauseOrDispose { engine?.stop() }
+    }
     fun tab(route: String) = nav.navigate(route) {
         popUpTo("home"); launchSingleTop = true
     }
