@@ -1,5 +1,6 @@
 package com.vybroq.app.motion
 
+import android.app.*
 import android.content.*
 import android.hardware.*
 import android.hardware.camera2.*
@@ -8,6 +9,7 @@ import android.os.*
 import android.provider.MediaStore
 import android.view.KeyEvent
 import android.widget.Toast
+import com.vybroq.app.R
 import com.vybroq.app.model.Automation
 
 class MotionEngine(private val context: Context, private val automations: () -> List<Automation>) : SensorEventListener {
@@ -51,18 +53,18 @@ class MotionEngine(private val context: Context, private val automations: () -> 
         } ?: return
         val action = active.first { it.gesture == name }.action
         context.getSystemService(Vibrator::class.java).vibrate(VibrationEffect.createOneShot(60, VibrationEffect.DEFAULT_AMPLITUDE))
-        runCatching { run(action) }.onSuccess { say("$name: $action") }.onFailure { say("Could not run: $action") }
+        runCatching { run(action) }.onFailure { say("Could not run: $action") }
     }
 
     private fun run(action: String) {
         when (action) {
             "Toggle flashlight" -> camera.setTorchMode(checkNotNull(torchId), !torchOn)
-            "Open camera" -> open(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))
+            "Open camera" -> open(action, Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))
             "Volume up" -> volume(AudioManager.ADJUST_RAISE)
             "Volume down" -> volume(AudioManager.ADJUST_LOWER)
-            "Open dialer" -> open(Intent(Intent.ACTION_DIAL))
-            "Open messages" -> open(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MESSAGING))
-            "Open browser" -> open(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER))
+            "Open dialer" -> open(action, Intent(Intent.ACTION_DIAL))
+            "Open messages" -> open(action, Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MESSAGING))
+            "Open browser" -> open(action, Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER))
             "Play or pause music" -> media(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
             "Next track" -> media(KeyEvent.KEYCODE_MEDIA_NEXT)
             "Previous track" -> media(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
@@ -70,7 +72,26 @@ class MotionEngine(private val context: Context, private val automations: () -> 
         }
     }
 
-    private fun open(i: Intent) = context.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    // Android blocks opening apps from the background, so offer a notification there instead.
+    private fun open(label: String, intent: Intent) {
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val state = ActivityManager.RunningAppProcessInfo()
+        ActivityManager.getMyMemoryState(state)
+        if (state.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND) {
+            context.startActivity(intent)
+            return
+        }
+        val tap = PendingIntent.getActivity(context, label.hashCode(), intent, PendingIntent.FLAG_IMMUTABLE)
+        val notice = Notification.Builder(context, "actions")
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle(label)
+            .setContentText("Tap to continue")
+            .setContentIntent(tap)
+            .setAutoCancel(true)
+            .build()
+        context.getSystemService(NotificationManager::class.java).notify(2, notice)
+    }
+
     private fun volume(direction: Int) = audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, AudioManager.FLAG_SHOW_UI)
     private fun media(key: Int) {
         audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key))
