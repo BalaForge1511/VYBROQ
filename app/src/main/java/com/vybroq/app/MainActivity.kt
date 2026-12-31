@@ -42,7 +42,7 @@ class MainActivity : ComponentActivity() {
 private fun App(vm: MainViewModel = viewModel()) {
     val nav = rememberNavController()
     val route = nav.currentBackStackEntryAsState().value?.destination?.route
-    val pager = rememberPagerState { 3 }
+    val pager = rememberPagerState { 4 }
     val scope = rememberCoroutineScope()
     fun tab(page: Int) { scope.launch { pager.animateScrollToPage(page) } }
     val context = LocalContext.current.applicationContext
@@ -54,12 +54,13 @@ private fun App(vm: MainViewModel = viewModel()) {
             context.startForegroundService(service)
         } else context.stopService(service)
     }
-    val armed = vm.automations.count { it.enabled && it.gesture in listOf("Vertical shake", "Horizontal shake") }
+    val ready = listOf("Vertical shake", "Horizontal shake", "Double tap")
+    val armed = vm.automations.count { it.enabled && it.gesture in ready }
     Scaffold(
         topBar = {
             Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
                 Text(
-                    if (!vm.monitoring) "Motion control is off" else "Listening. Shake gestures ready: $armed",
+                    if (!vm.monitoring) "Motion control is off" else "Listening. Gestures ready: $armed",
                     Modifier.fillMaxWidth().statusBarsPadding().padding(16.dp, 8.dp)
                 )
             }
@@ -67,9 +68,10 @@ private fun App(vm: MainViewModel = viewModel()) {
         bottomBar = {
             Column {
                 if (route == "tabs") NavigationBar(windowInsets = WindowInsets(0, 0, 0, 0)) {
-                    listOf("Home" to "⌂", "Gestures" to "≋", "Automations" to "⚡").forEachIndexed { i, (label, mark) ->
-                        NavigationBarItem(pager.currentPage == i, { tab(i) }, { Text(mark) }, label = { Text(label) })
-                    }
+                    listOf("Home" to "⌂", "Gestures" to "≋", "Automations" to "⚡", "Settings" to "⚙")
+                        .forEachIndexed { i, (label, mark) ->
+                            NavigationBarItem(pager.currentPage == i, { tab(i) }, { Text(mark) }, label = { Text(label) })
+                        }
                 }
                 Box(Modifier.fillMaxWidth().windowInsetsBottomHeight(WindowInsets.navigationBars).background(Color.Black))
             }
@@ -81,7 +83,8 @@ private fun App(vm: MainViewModel = viewModel()) {
                     when (page) {
                         0 -> Home(vm) { tab(1) }
                         1 -> Library { nav.navigate("configure/$it") }
-                        else -> Automations(vm, { tab(1) }) { nav.navigate("configure/$it") }
+                        2 -> Automations(vm, { tab(1) }) { nav.navigate("configure/$it") }
+                        else -> Settings(vm)
                     }
                 }
             }
