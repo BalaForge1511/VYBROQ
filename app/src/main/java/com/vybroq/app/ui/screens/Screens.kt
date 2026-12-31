@@ -21,7 +21,7 @@ fun Home(vm: MainViewModel, browse: () -> Unit) = Page {
     item { Panel {
         Text("Motion control")
         Switch(vm.monitoring, { vm.monitoring = it })
-        Text("Vertical and horizontal shake work while the app is open.")
+        Text("Shake gestures keep listening in the background. This uses extra battery.")
     } }
     item { Panel {
         Text("Active gestures: ${vm.automations.count { it.enabled }}")
