@@ -16,6 +16,7 @@ val gestures = listOf(
     Gesture("Flip phone", "Turn it face down", "Tilt", "⇅"),
     Gesture("Quick lift", "One fast upward move", "Move", "↑"),
     Gesture("Quick drop", "One fast downward move", "Move", "↓"),
+    Gesture("Double tap", "Knock twice on the back", "Tap", "••"),
 )
 val actions = listOf("Toggle flashlight", "Open camera", "Volume up", "Volume down", "Open dialer",
     "Open messages", "Open browser", "Play or pause music", "Next track", "Previous track")
