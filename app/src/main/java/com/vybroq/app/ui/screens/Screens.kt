@@ -19,9 +19,9 @@ private fun Page(content: LazyListScope.() -> Unit) = LazyColumn(Modifier.fillMa
 fun Home(vm: MainViewModel, browse: () -> Unit) = Page {
     item { Title("VYBROQ"); Text("Move Beyond Touch.") }
     item { Panel {
-        Text("Motion control (preview)")
+        Text("Motion control")
         Switch(vm.monitoring, { vm.monitoring = it })
-        Text("Sensors are not connected in this stage.")
+        Text("Vertical and horizontal shake work while the app is open.")
     } }
     item { Panel {
         Text("Active gestures: ${vm.automations.count { it.enabled }}")
