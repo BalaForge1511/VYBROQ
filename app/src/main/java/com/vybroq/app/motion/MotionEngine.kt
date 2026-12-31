@@ -1,10 +1,13 @@
 package com.vybroq.app.motion
 
+import android.Manifest
 import android.app.*
 import android.content.*
+import android.content.pm.PackageManager
 import android.hardware.*
 import android.hardware.camera2.*
 import android.media.AudioManager
+import android.net.Uri
 import android.os.*
 import android.provider.MediaStore
 import android.view.KeyEvent
@@ -17,6 +20,7 @@ class MotionEngine(private val context: Context, private val automations: () -> 
     private val camera = context.getSystemService(CameraManager::class.java)
     private val audio = context.getSystemService(AudioManager::class.java)
     private var detector = ShakeDetector()
+    private var taps = TapDetector()
     private var torchId: String? = null
     private var torchOn = false
     private val torch = object : CameraManager.TorchCallback() {
@@ -27,6 +31,7 @@ class MotionEngine(private val context: Context, private val automations: () -> 
 
     fun start() {
         detector = ShakeDetector()
+        taps = TapDetector()
         torchId = runCatching {
             camera.cameraIdList.filter {
                 camera.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
@@ -48,15 +53,31 @@ class MotionEngine(private val context: Context, private val automations: () -> 
 
     override fun onSensorChanged(e: SensorEvent) {
         val active = automations().filter { it.enabled }
-        val name = detector.feed(e.values[0], e.values[1], e.values[2], e.timestamp / 1_000_000) { n ->
-            active.find { it.gesture == n }?.sensitivity
-        } ?: return
+        val (x, y, z) = e.values
+        val ms = e.timestamp / 1_000_000
+        val shake = detector.feed(x, y, z, ms) { n -> active.find { it.gesture == n }?.sensitivity }
+        val tapRule = active.find { it.gesture == "Double tap" }
+        val tapped = tapRule != null && taps.feed(x, y, z, ms, tapRule.sensitivity)
+        val name = shake ?: (if (tapped) "Double tap" else null) ?: return
         val action = active.first { it.gesture == name }.action
         context.getSystemService(Vibrator::class.java).vibrate(VibrationEffect.createOneShot(60, VibrationEffect.DEFAULT_AMPLITUDE))
-        runCatching { run(action) }.onFailure { say("Could not run: $action") }
+        runCatching { run(action) }.onFailure { say("Could not run: ${action.substringBefore(" [")}") }
     }
 
     private fun run(action: String) {
+        val label = action.substringBefore(" [")
+        if ("[app:" in action) {
+            val pkg = action.substringAfterLast("[app:").removeSuffix("]")
+            open(label, checkNotNull(context.packageManager.getLaunchIntentForPackage(pkg)))
+            return
+        }
+        if ("[tel:" in action) {
+            val number = action.substringAfterLast("[tel:").removeSuffix("]")
+            val allowed = context.checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
+            val verb = if (allowed) Intent.ACTION_CALL else Intent.ACTION_DIAL
+            open(label, Intent(verb, Uri.fromParts("tel", number, null)))
+            return
+        }
         when (action) {
             "Toggle flashlight" -> camera.setTorchMode(checkNotNull(torchId), !torchOn)
             "Open camera" -> open(action, Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))
@@ -81,7 +102,8 @@ class MotionEngine(private val context: Context, private val automations: () -> 
             context.startActivity(intent)
             return
         }
-        val tap = PendingIntent.getActivity(context, label.hashCode(), intent, PendingIntent.FLAG_IMMUTABLE)
+        val tap = PendingIntent.getActivity(context, label.hashCode(), intent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val notice = Notification.Builder(context, "actions")
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle(label)
